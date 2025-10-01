@@ -32,6 +32,18 @@ char* arpop_tostr(uint16_t op){
         return "Unknown";
     }
 }
+
+char* port_to_str(uint16_t prt){
+    if(prt==80){
+        return " (HTTP)";
+    }else if(prt==443){
+        return " (HTTPS)";
+    }else if(prt==53){
+        return " (DNS)";
+    }else{
+        return " (Unknown)";
+    }
+}
 //for storing the packets from previous sessions
 packetlist packets;
 
@@ -141,6 +153,106 @@ void packet_handler(u_char *user_data, const struct pcap_pkthdr *pkthdr, const u
         printf("Total length: %d | ",ip_hdr->ip_len);
         printf("Header length: %d bytes\n",ip_hdr->ip_hl *4);
 
+        //diving into   L4
+
+        // for tcp 
+        if(ip_hdr->ip_p == 6){
+            printf("L4 (TCP): ");
+            struct tcphdr* tcp = (struct tcphdr*)((unsigned char*)ip_hdr + ip_hdr->ip_hl*4);
+            printf("Source port: %u%s | ",ntohs(tcp->th_sport),port_to_str(ntohs(tcp->th_sport)));
+            printf("Dst Port: %u%s | ",ntohs(tcp->th_dport),port_to_str(ntohs(tcp->th_dport)));
+            // dst_port=ntohs(tcp->th_dport);
+            printf("Seq: %u | ",ntohl(tcp->th_seq));
+            printf("Ack: %u | ",ntohl(tcp->th_ack));
+            printf("Flags: ");
+            if(tcp->syn) printf("[SYN] ");
+            if(tcp->fin) printf("[FIN] ");
+            if(tcp->rst) printf("[RST] ");
+            if(tcp->ack) printf("[ACK] ");
+            if(tcp->psh) printf("[PUSH] ");
+            if(tcp->urg) printf("[URG] ");
+            printf("\n");
+
+            printf("Window: %d | ",ntohs(tcp->th_win));
+            printf("Checksum: 0x%04x | ",ntohs(tcp->th_sum));
+            printf("Header Length: %d bytes\n",ntohs(tcp->th_off*4));
+
+            //L7 layer
+
+            unsigned char* payload=(unsigned char*)tcp + tcp->th_off*4;
+            int payload_len=ntohs(ip_hdr->ip_len) - ip_hdr->ip_hl*4 - tcp->th_off*4;
+            printf("L7 (Payload): Identified as %s on port %u - %d bytes\n",port_to_str(ntohs(tcp->th_dport)),ntohs(tcp->th_dport),payload_len);
+
+            int n=payload_len<64 ? payload_len : 64;
+            printf("Data (first %d bytes):\n",n);
+            printf("Hex Format -----------------\n");
+            for(int i=0;i<n;i++){
+                printf("%02x ",payload[i]);
+                if((i+1)%16 == 0){
+                    printf("\n");
+                }
+            }
+            printf("\n");
+            printf("ASCII Format --------------\n");
+            for(int i=0;i<n;i++){
+                // if(payload[i]>=32 && payload[i]<=126){
+                //     printf("%c",payload[i]);
+                // }else{
+                //     printf(".");
+                // }
+                printf("%c",payload[i]);
+
+                if((i+1)%16 == 0){
+                    printf("\n");
+                }
+            }
+            printf("\n");
+        }
+
+        // now working on udp
+
+        else if(ip_hdr->ip_p == 17){
+            printf("L4 (UDP): ");
+            struct udphdr* udp = (struct udphdr*)((unsigned char*)ip_hdr + ip_hdr->ip_hl*4);
+            printf("Src Port: %u%s | ",ntohs(udp->uh_sport),port_to_str(ntohs(udp->uh_sport)));
+            printf("Dst Port: %u%s | ",ntohs(udp->uh_dport),port_to_str(ntohs(udp->uh_sport)));
+            // dst_port=ntohs(udp->uh_dport);
+            printf("Length: %u | ",ntohs(udp->uh_ulen));
+            printf("Checksum: 0x%04x\n",udp->uh_sum);
+
+            //L7 layer
+
+            unsigned char* payload = (unsigned char*)udp + sizeof(struct udphdr);
+            int payload_len = ntohs(udp->uh_ulen) - sizeof(struct udphdr);
+            printf("L7 (Payload): Identified as %s on port %u - %d bytes\n",port_to_str(ntohs(udp->uh_sport)),ntohs(udp->uh_dport),payload_len);
+
+            int n=payload_len<64 ? payload_len : 64;
+            printf("Data (first %d bytes):\n",n);
+
+            printf("Hex format--------------\n");
+            for(int i=0;i<n;i++){
+                printf("%02x ",payload[i]);
+
+                if((i+1)%16 == 0){
+                    printf("\n");
+                }
+            }
+            printf("\n");
+            printf("ASCII Format ----------------\n");
+            for(int i=0;i<n;i++){
+                // if(payload[i]>=32 && payload[i]<=126){
+                //     printf("%c",payload[i]);
+                // }
+                // else{
+                //     printf(".");
+                // }
+                printf("%c",payload[i]);
+                if((i+1)%16 == 0){
+                    printf("\n");
+                }
+            }
+            printf("\n");
+        }
     } else if (ether_type == ETHERTYPE_ARP) { // 0x0806
         printf("ARP (0x%04x)\n",ether_type);
 
@@ -210,6 +322,40 @@ uint16_t op = ntohs(arp->ar_op);
         printf("Flow label: %d | ",ip_hdr->ip6_ctlun.ip6_un1.ip6_un1_flow);
         printf("Payload Length: %d\n",ip_hdr->ip6_ctlun.ip6_un1.ip6_un1_plen);
 
+
+        // diving into L4
+
+        if(nxt_hdr == 6){
+            printf("L4 (TCP): ");
+            struct tcphdr* tcp = (struct tcphdr*)((unsigned char*)ip_hdr + sizeof(struct ip6_hdr));
+            printf("Source port: %u%s | ",ntohs(tcp->th_sport),port_to_str(ntohs(tcp->th_sport)));
+            printf("Dst Port: %u%s | ",ntohs(tcp->th_dport),port_to_str(ntohs(tcp->th_dport)));
+            printf("Seq: %u | ",ntohl(tcp->th_seq));
+            printf("Ack: %u | ",ntohl(tcp->th_ack));
+            printf("Flags: ");
+            if(tcp->syn) printf("[SYN] ");
+            if(tcp->fin) printf("[FIN] ");
+            if(tcp->rst) printf("[RST] ");
+            if(tcp->ack) printf("[ACK] ");
+            if(tcp->psh) printf("[PUSH] ");
+            if(tcp->urg) printf("[URG] ");
+            printf("\n");
+
+            printf("Window: %d | ",ntohs(tcp->th_win));
+            printf("Checksum: 0x%04x | ",ntohs(tcp->th_sum));
+            printf("Header Length: %d bytes\n",ntohs(tcp->th_off*4));
+        }
+
+        // now working on udp
+
+        else if(nxt_hdr == 17){
+            printf("L4 (UDP): ");
+            struct udphdr* udp = (struct udphdr*)((unsigned char*)ip_hdr + sizeof(struct ip6_hdr));
+            printf("Src Port: %u%s | ",ntohs(udp->uh_sport),port_to_str(ntohs(udp->uh_sport)));
+            printf("Dst Port: %u%s | ",ntohs(udp->uh_dport),port_to_str(udp->uh_dport));
+            printf("Length: %u | ",ntohs(udp->uh_ulen));
+            printf("Checksum: 0x%04x\n",udp->uh_sum);
+        }
     } else {
         printf("unknown \n");
     }
@@ -221,8 +367,8 @@ uint16_t op = ntohs(arp->ar_op);
     packets->packetcount++;
 }
 
-void sniff(struct ifaddrs *list[MAX_INTERFACE],int type,int devindex){
-    printf("you selected %s\n",list[devindex]->ifa_name);
+void sniff(pcap_if_t *list[MAX_INTERFACE], int type, int devindex){
+    printf("you selected %s\n", list[devindex]->name);
 
     // packetlist packets;
     packets.packetcount=0;
@@ -234,10 +380,10 @@ void sniff(struct ifaddrs *list[MAX_INTERFACE],int type,int devindex){
 //llm code starts//
         // Open the device for sniffing
     // pcap_open_live(device, snapshot_length, promiscuous_mode, timeout_ms, errbuf)
-        handle = pcap_open_live(list[devindex]->ifa_name,BUFSIZ,1,1000,errbuf);
+        handle = pcap_open_live(list[devindex]->name,BUFSIZ,1,1000,errbuf);
 
         if(handle==NULL){
-            fprintf(stderr,"could not open device %s for sniffing: %s\n",list[devindex]->ifa_name,errbuf);
+            fprintf(stderr,"could not open device %s for sniffing: %s\n", list[devindex]->name, errbuf);
             return ;
         }
 
@@ -256,85 +402,56 @@ void sniff(struct ifaddrs *list[MAX_INTERFACE],int type,int devindex){
 int main() {
     /* Register SIGINT handler so Ctrl-C can interrupt captures and return to the menu */
     signal(SIGINT, sigint_handler);
-
+    freopen("output.log","w",stdout);
     while (1) {
-        struct ifaddrs *myaddrs, *ifa;
-        int status;
+        pcap_if_t *alldevs = NULL;
+        pcap_if_t *d;
+        char errbuf[PCAP_ERRBUF_SIZE];
 
-    printf("Network Interfaces:\n");
-    printf("-------------------\n");
-    printf("searching for avaialbale interface..");
+        printf("Network Interfaces:\n");
+        printf("-------------------\n");
+        printf("searching for available interfaces..");
 
-    // Get a linked list of interface structures
-    //makes a linked list for all the type it offers like ipv4,ipv6 etc. will constitue different entries in the linked list
-    status = getifaddrs(&myaddrs);
-    if (status != 0) {
-        perror("getifaddrs failed");
-        exit(EXIT_FAILURE);
-    }
-
-    printf("Found!\n\n");
-    // for storing the unique name of interfaces
-    char *seen[MAX_INTERFACE];
-    //tells the number of unique inetrface on the network
-    int seen_intrf=0;
-
-    //list of interfaces to be used later in the project
-    struct ifaddrs *list[MAX_INTERFACE];
-
-    //allocating the size for each of them
-    for(int i=0;i<MAX_INTERFACE;i++){
-
-        //this line is not required since getifaddrs already allocates it for us
-        // list[i]=(struct ifaddrs*)malloc(sizeof(struct ifaddrs*));
-        seen[i]=(char*)malloc(NAME_LENGTH*sizeof(char));
-    }
-    // Walk through the linked list
-    for (ifa = myaddrs; ifa != NULL; ifa = ifa->ifa_next) {
-        // Check if the interface has an address
-        if (ifa->ifa_addr == NULL) {
-            continue;
+        if (pcap_findalldevs(&alldevs, errbuf) == -1) {
+            fprintf(stderr, "pcap_findalldevs failed: %s\n", errbuf);
+            return 1; /* not fatal to program, but restart loop */
         }
-        
-        //for storing if the interface has been seen or not
-        int fl=0;
-        for(int i=0;i<seen_intrf;i++){
-            if(strcmp(seen[i],ifa->ifa_name)==0){
-                fl=1;
-                break;
-            }
+        printf("Found\n");
+        int seen_intrf = 0;
+        pcap_if_t *list[MAX_INTERFACE] = {0};
+        for (d = alldevs; d != NULL && seen_intrf < MAX_INTERFACE; d = d->next) {
+            printf("%d. %s", seen_intrf + 1, d->name);
+            if (d->description) printf(" (%s)", d->description);
+            printf("\n");
+            list[seen_intrf] = d;
+            seen_intrf++;
         }
-        //for the case when the interface has already been seen
-        if(fl){
-            continue;
-        }
-
-        printf("%d. %s\n",seen_intrf+1,ifa->ifa_name);
-        strcpy(seen[seen_intrf],ifa->ifa_name);
-        list[seen_intrf+1]=ifa;
-        seen_intrf++;
-    }
 
     printf("\nselect an interface to sniff: ");
     int intrf_selection;
-    scanf("%d",&intrf_selection);
-    printf("interface '%s' selected. What's next ?\n",list[intrf_selection]->ifa_name);
+    if (!read_int_or_handle_sigint(&intrf_selection)) {
+        pcap_freealldevs(alldevs);
+        continue;
+    }
+    if (intrf_selection < 1 || intrf_selection > seen_intrf) {
+        printf("Invalid selection.\n");
+        pcap_freealldevs(alldevs);
+        continue;
+    }
+    printf("interface '%s' selected. What's next ?\n", list[intrf_selection-1]->name);
     printf("1. Start Sniffing (All Packets)\n2. Start Sniffing (With Filters) <-- To be implemented later\n3. Inspect Last Session <-- To be implemented later\n4. Exit C-Shark\n");
-    
+
     int typeofsniff;
-    scanf("%d",&typeofsniff);
+    if (!read_int_or_handle_sigint(&typeofsniff)) {
+        pcap_freealldevs(alldevs);
+        continue;
+    }
     if(typeofsniff==4){
+        pcap_freealldevs(alldevs);
         return 0;
     }
-    sniff(list,typeofsniff,intrf_selection);
-    //freeing the memory 
-    for(int i=0;i<MAX_INTERFACE;i++){
-
-        //wrong since it was not allocated by malloc
-        // free(list[i]);
-        free(seen[i]);
-    }
-    freeifaddrs(myaddrs);
+    sniff(list,typeofsniff,intrf_selection-1);
+    pcap_freealldevs(alldevs);
 
 }
     return 0;
