@@ -195,12 +195,12 @@ void packet_handler(u_char *user_data, const struct pcap_pkthdr *pkthdr, const u
             printf("\n");
             printf("ASCII Format --------------\n");
             for(int i=0;i<n;i++){
-                // if(payload[i]>=32 && payload[i]<=126){
-                //     printf("%c",payload[i]);
-                // }else{
-                //     printf(".");
-                // }
-                printf("%c",payload[i]);
+                if(payload[i]>=32 && payload[i]<=126){
+                    printf("%c",payload[i]);
+                }else{
+                    printf(".");
+                }
+                // printf("%c",payload[i]);
 
                 if((i+1)%16 == 0){
                     printf("\n");
@@ -240,13 +240,13 @@ void packet_handler(u_char *user_data, const struct pcap_pkthdr *pkthdr, const u
             printf("\n");
             printf("ASCII Format ----------------\n");
             for(int i=0;i<n;i++){
-                // if(payload[i]>=32 && payload[i]<=126){
-                //     printf("%c",payload[i]);
-                // }
-                // else{
-                //     printf(".");
-                // }
-                printf("%c",payload[i]);
+                if(payload[i]>=32 && payload[i]<=126){
+                    printf("%c",payload[i]);
+                }
+                else{
+                    printf(".");
+                }
+                // printf("%c",payload[i]);
                 if((i+1)%16 == 0){
                     printf("\n");
                 }
@@ -344,6 +344,36 @@ uint16_t op = ntohs(arp->ar_op);
             printf("Window: %d | ",ntohs(tcp->th_win));
             printf("Checksum: 0x%04x | ",ntohs(tcp->th_sum));
             printf("Header Length: %d bytes\n",ntohs(tcp->th_off*4));
+
+            unsigned char* payload = (unsigned char*)payload + (tcp->th_off*4);
+            int payload_len = ntohs(ip_hdr->ip6_ctlun.ip6_un1.ip6_un1_plen) - tcp->th_off*4;
+
+            printf("L7 (Payload): Identified as %s on port %u - %d bytes\n",port_to_str(ntohs(tcp->th_dport)),ntohs(tcp->th_dport),payload_len);
+
+            int n=payload_len<64 ? payload_len : 64;
+            printf("Data (first %d bytes):\n",n);
+            printf("Hex Format -----------------\n");
+            for(int i=0;i<n;i++){
+                printf("%02x ",payload[i]);
+                if((i+1)%16 == 0){
+                    printf("\n");
+                }
+            }
+            printf("\n");
+            printf("ASCII Format --------------\n");
+            for(int i=0;i<n;i++){
+                if(payload[i]>=32 && payload[i]<=126){
+                    printf("%c",payload[i]);
+                }else{
+                    printf(".");
+                }
+                // printf("%c",payload[i]);
+
+                if((i+1)%16 == 0){
+                    printf("\n");
+                }
+            }
+            printf("\n");
         }
 
         // now working on udp
@@ -355,6 +385,37 @@ uint16_t op = ntohs(arp->ar_op);
             printf("Dst Port: %u%s | ",ntohs(udp->uh_dport),port_to_str(udp->uh_dport));
             printf("Length: %u | ",ntohs(udp->uh_ulen));
             printf("Checksum: 0x%04x\n",udp->uh_sum);
+
+            unsigned char* payload = (unsigned char*)udp + sizeof(struct udphdr);
+            int payload_len = ntohs(udp->uh_ulen) - sizeof(struct udphdr);
+            printf("L7 (Payload): Identified as %s on port %u - %d bytes\n",port_to_str(ntohs(udp->uh_sport)),ntohs(udp->uh_dport),payload_len);
+
+            int n=payload_len<64 ? payload_len : 64;
+            printf("Data (first %d bytes):\n",n);
+
+            printf("Hex format--------------\n");
+            for(int i=0;i<n;i++){
+                printf("%02x ",payload[i]);
+
+                if((i+1)%16 == 0){
+                    printf("\n");
+                }
+            }
+            printf("\n");
+            printf("ASCII Format ----------------\n");
+            for(int i=0;i<n;i++){
+                if(payload[i]>=32 && payload[i]<=126){
+                    printf("%c",payload[i]);
+                }
+                else{
+                    printf(".");
+                }
+                // printf("%c",payload[i]);
+                if((i+1)%16 == 0){
+                    printf("\n");
+                }
+            }
+            printf("\n");
         }
     } else {
         printf("unknown \n");
@@ -402,7 +463,7 @@ void sniff(pcap_if_t *list[MAX_INTERFACE], int type, int devindex){
 int main() {
     /* Register SIGINT handler so Ctrl-C can interrupt captures and return to the menu */
     signal(SIGINT, sigint_handler);
-    freopen("output.log","w",stdout);
+    // freopen("output.log","w",stdout);
     while (1) {
         pcap_if_t *alldevs = NULL;
         pcap_if_t *d;
