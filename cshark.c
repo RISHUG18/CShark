@@ -15,6 +15,8 @@ typedef struct packetlist{
     u_char packet[MAX_PACKETS];
 }packetlist;
 
+int filter=-1;
+
 char* arpop_tostr(uint16_t op){
     if(op==ARPOP_REQUEST){
         return "Request";
@@ -89,11 +91,9 @@ int read_int_or_handle_sigint(int *out) {
     }
 }
 
-
 void packet_handler(u_char *user_data, const struct pcap_pkthdr *pkthdr, const u_char *packet) {
     // pkthdr contains packet metadata (e.g., length, timestamp)
     // packet contains the raw packet data
-
     packetlist *packets=(packetlist*)user_data;
     packets->pkthdr[packets->packetcount]=*pkthdr;
     packets->packet[packets->packetcount]=*packet;
@@ -224,7 +224,7 @@ void packet_handler(u_char *user_data, const struct pcap_pkthdr *pkthdr, const u
 
             unsigned char* payload = (unsigned char*)udp + sizeof(struct udphdr);
             int payload_len = ntohs(udp->uh_ulen) - sizeof(struct udphdr);
-            printf("L7 (Payload): Identified as %s on port %u - %d bytes\n",port_to_str(ntohs(udp->uh_sport)),ntohs(udp->uh_dport),payload_len);
+            printf("L7 (Payload): Identified as %s on port %u - %d bytes\n",port_to_str(ntohs(udp->uh_dport)),ntohs(udp->uh_dport),payload_len);
 
             int n=payload_len<64 ? payload_len : 64;
             printf("Data (first %d bytes):\n",n);
@@ -388,7 +388,7 @@ uint16_t op = ntohs(arp->ar_op);
 
             unsigned char* payload = (unsigned char*)udp + sizeof(struct udphdr);
             int payload_len = ntohs(udp->uh_ulen) - sizeof(struct udphdr);
-            printf("L7 (Payload): Identified as %s on port %u - %d bytes\n",port_to_str(ntohs(udp->uh_sport)),ntohs(udp->uh_dport),payload_len);
+            printf("L7 (Payload): Identified as %s on port %u - %d bytes\n",port_to_str(ntohs(udp->uh_dport)),ntohs(udp->uh_dport),payload_len);
 
             int n=payload_len<64 ? payload_len : 64;
             printf("Data (first %d bytes):\n",n);
@@ -434,7 +434,13 @@ void sniff(pcap_if_t *list[MAX_INTERFACE], int type, int devindex){
     // packetlist packets;
     packets.packetcount=0;
 
-    if(type==1){
+    if(type==2){
+        printf("choose filters\n");
+        printf("1.HTTP\n2.HTTPS\n3.DNS\n4.ARP\n5.TCP\n6.UDP\n");
+        scanf("%d",&filter);
+    }
+
+    //type 1 by default
         char errbuf[PCAP_ERRBUF_SIZE];
         pcap_t *handle;
 
@@ -451,6 +457,38 @@ void sniff(pcap_if_t *list[MAX_INTERFACE], int type, int devindex){
         // Make the handle visible to the SIGINT handler
         current_pcap_handle = handle;
 
+        if(filter!=-1){
+            //llm code starts//
+        struct bpf_program fp;
+        char fltr_str[200];
+        bpf_u_int32 net;
+
+
+        if(filter==1){
+            strcpy(fltr_str,"port 80");
+        }else if(filter==2){
+            strcpy(fltr_str,"port 443");
+        }else if(filter==3){
+            strcpy(fltr_str,"port 53");
+        }else if(filter==4){
+            strcpy(fltr_str,"arp");
+        }else if(filter==5){
+            strcpy(fltr_str,"tcp");
+        }else if(filter==6){
+            strcpy(fltr_str,"udp");
+        }
+
+        if(pcap_compile(handle,&fp,fltr_str,0,net)==-1){
+            fprintf(stderr,"couldnt parse the filter: %s\n",pcap_geterr(handle));
+            return;
+        }
+
+        if(pcap_setfilter(handle,&fp)==-1){
+            fprintf(stderr,"couldnt install filter: %s\n",pcap_geterr(handle));
+            return;
+        }
+        //llm code ends//(images15-16)
+    }
         // Start the capture loop. It will call packet_handler for each packet.
     // pcap_loop(handle, num_packets_to_capture, callback_function, user_data)
     // A value of -1 for num_packets means it will loop forever.
@@ -458,7 +496,6 @@ void sniff(pcap_if_t *list[MAX_INTERFACE], int type, int devindex){
 
         pcap_close(handle);
 //llm code ends//(img 4-7)
-    }
 }
 int main() {
     /* Register SIGINT handler so Ctrl-C can interrupt captures and return to the menu */
@@ -512,6 +549,7 @@ int main() {
         return 0;
     }
     sniff(list,typeofsniff,intrf_selection-1);
+    filter=-1;
     pcap_freealldevs(alldevs);
 
 }
