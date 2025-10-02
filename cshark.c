@@ -12,7 +12,7 @@
 typedef struct packetlist{
     int packetcount;
     struct pcap_pkthdr pkthdr[MAX_PACKETS];
-    u_char packet[MAX_PACKETS];
+    u_char *packet[MAX_PACKETS];
 }packetlist;
 
 int filter=-1;
@@ -47,7 +47,7 @@ char* port_to_str(uint16_t prt){
     }
 }
 //for storing the packets from previous sessions
-packetlist packets;
+packetlist *packets=NULL;
 
 /* Global pcap handle pointer (non-NULL while a capture is active). */
 volatile pcap_t *current_pcap_handle = NULL;
@@ -95,8 +95,14 @@ void packet_handler(u_char *user_data, const struct pcap_pkthdr *pkthdr, const u
     // pkthdr contains packet metadata (e.g., length, timestamp)
     // packet contains the raw packet data
     packetlist *packets=(packetlist*)user_data;
+    if(packets->packetcount>=MAX_PACKETS){
+        printf("capacity for storing packets exceeded\n");
+    }else{
     packets->pkthdr[packets->packetcount]=*pkthdr;
-    packets->packet[packets->packetcount]=*packet;
+    packets->packet[packets->packetcount]=(u_char*)malloc(pkthdr->caplen);
+    // packets->packet[packets->packetcount]=*packet;
+    memcpy(packets->packet[packets->packetcount],packet,pkthdr->caplen);
+    }
 
     // char *timestamp_str = ctime((const time_t *)&pkthdr->ts.tv_sec);
     // printf("###--------------------------------###\n");
@@ -148,10 +154,10 @@ void packet_handler(u_char *user_data, const struct pcap_pkthdr *pkthdr, const u
         }else if(ip_hdr->ip_p == 17){
             printf("UDP (17) | ");
         }
-        printf("TTL: %d | ",ip_hdr->ip_ttl);
-        printf("ID: %d | ",ip_hdr->ip_id);
-        printf("Total length: %d | ",ip_hdr->ip_len);
-        printf("Header length: %d bytes\n",ip_hdr->ip_hl *4);
+        printf("TTL: %d | ",ntohs(ip_hdr->ip_ttl));
+        printf("ID: %d | ",ntohs(ip_hdr->ip_id));
+        printf("Total length: %d | ",ntohs(ip_hdr->ip_len));
+        printf("Header length: %d bytes\n",ntohs(ip_hdr->ip_hl *4));
 
         //diving into   L4
 
@@ -345,7 +351,7 @@ uint16_t op = ntohs(arp->ar_op);
             printf("Checksum: 0x%04x | ",ntohs(tcp->th_sum));
             printf("Header Length: %d bytes\n",ntohs(tcp->th_off*4));
 
-            unsigned char* payload = (unsigned char*)payload + (tcp->th_off*4);
+            unsigned char* payload = (unsigned char*)tcp + (tcp->th_off*4);
             int payload_len = ntohs(ip_hdr->ip6_ctlun.ip6_un1.ip6_un1_plen) - tcp->th_off*4;
 
             printf("L7 (Payload): Identified as %s on port %u - %d bytes\n",port_to_str(ntohs(tcp->th_dport)),ntohs(tcp->th_dport),payload_len);
@@ -424,16 +430,32 @@ uint16_t op = ntohs(arp->ar_op);
     // printf("(0x%04x)\n",ether_type);
 
     
-
+    if(packets->packetcount<MAX_PACKETS){
     packets->packetcount++;
+    }
 }
 
 void sniff(pcap_if_t *list[MAX_INTERFACE], int type, int devindex){
     printf("you selected %s\n", list[devindex]->name);
 
-    // packetlist packets;
-    packets.packetcount=0;
+    if(type==3){
+        if(packets==NULL){
+            printf("no previous session exists\n");
+            return;
+        }
+        printf("printing previoous session packets-------------------\n");
+        printf("no of packets stored is %d\n",packets->packetcount);
+        for(int i=0;i<packets->packetcount;i++){
+    printf("Packet #%d | Timestamp: %ld.%06ld | Length: %d bytes\n",i,packets->pkthdr[i].ts.tv_sec,packets->pkthdr[i].ts.tv_usec,packets->pkthdr[i].caplen);
+        }
+        return;
+    }
 
+    // packetlist packets;
+    free(packets);
+    packets=(packetlist*)malloc(sizeof(packetlist));
+    packets->packetcount=0;
+    
     if(type==2){
         printf("choose filters\n");
         printf("1.HTTP\n2.HTTPS\n3.DNS\n4.ARP\n5.TCP\n6.UDP\n");
@@ -461,7 +483,7 @@ void sniff(pcap_if_t *list[MAX_INTERFACE], int type, int devindex){
             //llm code starts//
         struct bpf_program fp;
         char fltr_str[200];
-        bpf_u_int32 net;
+        bpf_u_int32 net=0;
 
 
         if(filter==1){
@@ -492,7 +514,7 @@ void sniff(pcap_if_t *list[MAX_INTERFACE], int type, int devindex){
         // Start the capture loop. It will call packet_handler for each packet.
     // pcap_loop(handle, num_packets_to_capture, callback_function, user_data)
     // A value of -1 for num_packets means it will loop forever.
-        pcap_loop(handle,-1,packet_handler,(u_char*)&packets);
+        pcap_loop(handle,-1,packet_handler,(u_char*)(packets));
 
         pcap_close(handle);
 //llm code ends//(img 4-7)
