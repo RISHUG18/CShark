@@ -4,8 +4,8 @@
 2. assuming timestamp to be in sec.microseconds format as given in the example
 
 
-
 #remaining
 1. ctrl c ctrl d handler (currently takes to complete list of devices and not main menu fix that)
 2. flags decoding for ipv4 only did what was explicitly written in there
 3. first hex then ascii not in the way as given in example
+4. doubt regarding timestamp format
