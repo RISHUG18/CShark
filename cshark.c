@@ -784,7 +784,7 @@ uint16_t op = ntohs(arp->ar_op);
     }
     
     print_data(payload,payload_len,"L7 Payload");
-    print_data(packet,pkthdr.caplen,"Full Pacekt Hex Dump");
+    print_data(packet,pkthdr.caplen,"Full Packet Hex Dump");
 
     printf("\n\n~~~~~~~~~~END OF PACKET ANALYSIS YAY!!!~~~~~~~~~~~~~~~~~~~\n\n");
 }
